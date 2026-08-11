@@ -13,42 +13,49 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Landing Page */}
         <Route
           path="/"
           element={<LandingPage />}
         />
 
+        {/* Login */}
         <Route
           path="/login"
           element={<Login />}
         />
 
+        {/* Signup */}
         <Route
           path="/signup"
           element={<Signup />}
         />
 
+        {/* Change Password */}
         <Route
           path="/change-password"
           element={<ChangePassword />}
         />
 
+        {/* Dashboard */}
         <Route
           path="/dashboard"
           element={<Dashboard />}
         />
 
+        {/* Projects */}
         <Route
           path="/projects"
           element={<Projects />}
         />
 
+        {/* Sites */}
         <Route
           path="/sites"
           element={<Sites />}
         />
 
-        {/* Resource Report Page */}
+        {/* Resource Report */}
         <Route
           path="/report"
           element={<ResourceReport />}
