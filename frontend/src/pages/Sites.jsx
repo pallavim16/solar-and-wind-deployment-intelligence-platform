@@ -1,13 +1,17 @@
 import AnalyticsCharts from "../components/AnalyticsCharts";
 import DashboardCard from "../components/DashboardCard";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import MapPicker from "../components/MapPicker";
-
+import {
+  generatePDFReport,
+  generateExcelReport,
+} from "../utils/reportGenerator";
 export default function Sites() {
   const token = localStorage.getItem("token");
   const navigate = useNavigate();
+  const locationState = useLocation();
   const [darkMode, setDarkMode] = useState(false);
 
   const [sites, setSites] = useState([]);
@@ -27,9 +31,10 @@ export default function Sites() {
   const [stateName, setStateName] = useState("");
   const [country, setCountry] = useState("");
   const [searchLocation, setSearchLocation] = useState("");
-  const [prediction, setPrediction] = useState("");
+  const [prediction, setPrediction] = useState(null);
   const [score, setScore] = useState(0);
   const [rating, setRating] = useState("");
+  const [recommendations, setRecommendations] = useState([]);
   const [location, setLocation] = useState("");
   const [taluk, setTaluk] = useState("");
   const [solarRadiation, setSolarRadiation] = useState("");
@@ -53,9 +58,99 @@ export default function Sites() {
   }
 };
 
-  useEffect(() => {
-    fetchSites();
-  }, []);
+  // ==================================================
+// Fetch existing sites when Sites page loads
+// ==================================================
+useEffect(() => {
+  fetchSites();
+}, []);
+
+
+// ==================================================
+// Receive project information from Projects page
+// and automatically search the project location
+// ==================================================
+useEffect(() => {
+  const project = locationState.state?.project;
+
+  if (!project) {
+    return;
+  }
+
+  console.log("Project received from Projects page:", project);
+
+  // Set project ID
+  if (project.id) {
+    setProjectId(String(project.id));
+  }
+
+  // Set project name as the default site name
+  if (project.name) {
+    setSiteName(project.name);
+  }
+
+  // Put project location into the existing search box
+  if (project.region) {
+    setSearchLocation(project.region);
+
+    // Automatically search the location
+    const loadProjectLocation = async () => {
+      try {
+        const searchText = project.region
+  .replace(/banglore/gi, "Bangalore")
+  .trim();
+
+const response = await axios.get(
+  "https://nominatim.openstreetmap.org/search",
+  {
+    params: {
+      format: "json",
+      q: searchText,
+      limit: 5,
+      addressdetails: 1,
+    },
+    headers: {
+      Accept: "application/json",
+    },
+  }
+);
+
+        if (response.data.length === 0) {
+          alert(`Location not found: ${project.region}`);
+          return;
+        }
+
+        const place = response.data[0];
+
+        const lat = Number(place.lat).toFixed(6);
+        const lon = Number(place.lon).toFixed(6);
+
+        console.log("Project Location:", project.region);
+        console.log("Latitude:", lat);
+        console.log("Longitude:", lon);
+
+        // Set coordinates
+        setLatitude(lat);
+        setLongitude(lon);
+
+        // Use your existing location functions
+        await getLocationDetails(lat, lon);
+        await getWeatherDetails(lat, lon);
+
+        console.log("Project location loaded successfully");
+      } catch (err) {
+        console.log("Project location loading failed:", err);
+        alert("Unable to load project location.");
+      }
+    };
+
+    loadProjectLocation();
+  }
+
+  // Clear navigation state after processing
+  window.history.replaceState({}, document.title);
+}, [locationState]);
+
 
   const getLocationDetails = async (lat, lon) => {
   try {
@@ -165,10 +260,14 @@ const predictSuitability = async () => {
     rainfall: Number(rainfall),
   }
 );
-
+    console.log("Prediction API Result:", res.data);
     setPrediction(res.data.prediction);
     setScore(res.data.score);
     setRating(res.data.rating);
+
+setRecommendations(
+  res.data.recommendations || []
+);
   } catch (err) {
     console.log(err);
     alert("Prediction failed");
@@ -190,27 +289,65 @@ const createSite = async () => {
     }
 
     try {
-      await axios.post(
-        "http://127.0.0.1:8000/sites/",
-        {
-  site_name: siteName,
+       // ===========================
+  // AI Prediction API
+  // ===========================
+  const predictionResponse = await axios.post(
+    "http://127.0.0.1:8000/predict/",
+    {
+      latitude: Number(latitude),
+      longitude: Number(longitude),
+      land_area: Number(landArea),
+      elevation: Number(elevation),
+      solar_radiation: Number(solarRadiation),
+      wind_speed: Number(windSpeed),
+      temperature: Number(temperature),
+      rainfall: Number(rainfall),
+    }
+  );
+
+ const aiResult = predictionResponse.data;
+ console.log("===== PREDICTION DEBUG =====");
+
+console.log("Prediction Inputs:", {
   latitude: Number(latitude),
   longitude: Number(longitude),
   land_area: Number(landArea),
   elevation: Number(elevation),
-  infrastructure,
-  land_ownership: ownership,
-  prediction,
-  score,
-  rating,
-  project_id: Number(projectId),
-},
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+  solar_radiation: Number(solarRadiation),
+  wind_speed: Number(windSpeed),
+  temperature: Number(temperature),
+  rainfall: Number(rainfall),
+});
+
+console.log("Prediction API Result:", aiResult);
+
+setPrediction(aiResult.prediction);
+setScore(aiResult.score);
+setRating(aiResult.rating);
+      await axios.post(
+  "http://127.0.0.1:8000/sites/",
+  {
+    site_name: siteName,
+    latitude: Number(latitude),
+    longitude: Number(longitude),
+    land_area: Number(landArea),
+    elevation: Number(elevation),
+    infrastructure,
+    land_ownership: ownership,
+
+    prediction: aiResult.prediction,
+    score: aiResult.score,
+    rating: aiResult.rating,
+
+    project_id: Number(projectId),
+  },
+  {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  }
+);
 
       alert("Site Created Successfully");
 
@@ -437,7 +574,7 @@ const gridStyle = {
 
       <br /><br />
 
-      <MapPicker
+     <MapPicker
   latitude={latitude}
   longitude={longitude}
   setLatitude={setLatitude}
@@ -445,8 +582,8 @@ const gridStyle = {
   getLocationDetails={getLocationDetails}
   getWeatherDetails={getWeatherDetails}
   setLandArea={setLandArea}
-  />
-      <br /><br />
+  sites={sites}
+/>
 
       <div
   style={{
@@ -685,29 +822,62 @@ const gridStyle = {
   </div>
 )}
 <button
-  onClick={() =>
+  onClick={() => {
+    const reportData = {
+      // ==================================================
+      // PROJECT INFORMATION
+      // ==================================================
+      siteName,
+      projectId,
+
+      // ==================================================
+      // GEOGRAPHIC INFORMATION
+      // ==================================================
+      latitude,
+      longitude,
+      location,
+      taluk,
+      district,
+      stateName,
+      country,
+
+      // ==================================================
+      // SITE INFORMATION
+      // ==================================================
+      landArea,
+      elevation,
+      infrastructure,
+      ownership,
+
+      // ==================================================
+      // ENVIRONMENTAL CONDITIONS
+      // ==================================================
+      temperature,
+      windSpeed,
+      rainfall,
+      solarRadiation,
+
+      // ==================================================
+      // AI SUITABILITY
+      // ==================================================
+      prediction,
+      score,
+      rating,
+      recommendations,
+
+      // ==================================================
+      // ENERGY FORECAST
+      // ==================================================
+      energyForecast: null,
+    };
+
+    console.log("===== REPORT DATA =====");
+    console.log(reportData);
+
     navigate("/report", {
-      state: {
-        siteName,
-        latitude,
-        longitude,
-        location,
-        taluk,
-        district,
-        stateName,
-        country,
-        landArea,
-        elevation,
-        temperature,
-        windSpeed,
-        rainfall,
-        solarRadiation,
-        infrastructure,
-        ownership,
-        prediction,
-      },
-    })
-  }
+      state: reportData,
+    });
+  }}
   style={{
     background: "#16a34a",
     color: "white",
@@ -717,9 +887,11 @@ const gridStyle = {
     cursor: "pointer",
   }}
 >
-📄 Generate Resource Report
+  📄 Generate Resource Report
 </button>
-<br /><br />
+
+<br />
+<br />
 
       <input
         placeholder="Project ID"

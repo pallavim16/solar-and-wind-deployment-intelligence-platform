@@ -1,180 +1,838 @@
-import { useLocation } from "react-router-dom";
-import jsPDF from "jspdf";
+import { useLocation, useNavigate } from "react-router-dom";
+
+import {
+  generatePDFReport,
+  generateExcelReport,
+} from "../utils/reportGenerator";
 
 export default function ResourceReport() {
   const { state } = useLocation();
+  const navigate = useNavigate();
+
+  // ============================================================
+  // NO REPORT DATA
+  // ============================================================
 
   if (!state) {
     return (
-      <div style={{ padding: "30px" }}>
-        <h2>No Report Data Available</h2>
+      <div
+        style={{
+          maxWidth: "900px",
+          margin: "40px auto",
+          padding: "30px",
+          fontFamily: "Arial, sans-serif",
+        }}
+      >
+        <h2>📄 No Report Data Available</h2>
+
+        <p>
+          Please go to the Sites page and select a site to generate
+          the resource assessment report.
+        </p>
+
+        <button
+          onClick={() => navigate("/sites")}
+          style={{
+            background: "#0f766e",
+            color: "white",
+            border: "none",
+            padding: "12px 20px",
+            borderRadius: "8px",
+            cursor: "pointer",
+          }}
+        >
+          📍 Go to Sites
+        </button>
       </div>
     );
   }
+
+  // ============================================================
+  // RECEIVE DATA FROM SITES.JSX
+  // ============================================================
 
   const {
     siteName,
     latitude,
     longitude,
+
     location,
     taluk,
     district,
     stateName,
     country,
+
     landArea,
     elevation,
+
     temperature,
     windSpeed,
     rainfall,
     solarRadiation,
+
     infrastructure,
     ownership,
+
     prediction,
+    score,
+    rating,
+    recommendations,
+
+    energyForecast,
+    energy_forecast,
+
+    projectId,
   } = state;
 
-  const downloadPDF = () => {
-    const doc = new jsPDF();
+  // ============================================================
+  // NORMALIZE DATA FOR reportGenerator.js
+  // ============================================================
 
-    doc.setFontSize(18);
-    doc.text("Renewable Energy Resource Assessment Report", 20, 20);
+  const reportSite = {
+    project_id: projectId || state.project_id,
 
-    doc.setFontSize(12);
+    site_name: siteName || state.site_name,
 
-    doc.text("Site Information", 20, 35);
+    latitude:
+      latitude !== undefined && latitude !== null
+        ? latitude
+        : state.latitude,
 
-    doc.text(`Site Name : ${siteName}`, 20, 45);
-    doc.text(`Latitude : ${latitude}`, 20, 55);
-    doc.text(`Longitude : ${longitude}`, 20, 65);
+    longitude:
+      longitude !== undefined && longitude !== null
+        ? longitude
+        : state.longitude,
 
-    doc.text(`Location : ${location}`, 20, 75);
-    doc.text(`Taluk : ${taluk}`, 20, 85);
-    doc.text(`District : ${district}`, 20, 95);
-    doc.text(`State : ${stateName}`, 20, 105);
-    doc.text(`Country : ${country}`, 20, 115);
+    location:
+      location || state.location,
 
-    doc.text("Environmental Details", 20, 130);
+    taluk:
+      taluk || state.taluk,
 
-    doc.text(`Temperature : ${temperature} °C`, 20, 140);
-    doc.text(`Wind Speed : ${windSpeed} km/h`, 20, 150);
-    doc.text(`Rainfall : ${rainfall} mm`, 20, 160);
-    doc.text(`Solar Radiation : ${solarRadiation} W/m²`, 20, 170);
-    doc.text(`Elevation : ${elevation} m`, 20, 180);
+    district:
+      district || state.district,
 
-    doc.text("Land Information", 20, 195);
+    state:
+      stateName || state.state,
 
-    doc.text(`Land Area : ${landArea} Acres`, 20, 205);
-    doc.text(`Infrastructure : ${infrastructure}`, 20, 215);
-    doc.text(`Ownership : ${ownership}`, 20, 225);
+    country:
+      country || state.country,
 
-    doc.addPage();
+    land_area:
+      landArea !== undefined && landArea !== null
+        ? landArea
+        : state.land_area,
 
-    doc.setFontSize(18);
-    doc.text("AI Assessment", 20, 20);
+    elevation:
+      elevation !== undefined && elevation !== null
+        ? elevation
+        : state.elevation,
 
-    doc.setFontSize(12);
+    infrastructure:
+      infrastructure || state.infrastructure,
 
-    doc.text(`Prediction : ${prediction}`, 20, 40);
+    land_ownership:
+      ownership || state.land_ownership,
 
-    doc.text("Recommendation", 20, 60);
+    temperature:
+      temperature !== undefined && temperature !== null
+        ? temperature
+        : state.temperature,
 
-    if (prediction === "Suitable") {
-      doc.text("✔ Suitable for Renewable Energy Deployment", 20, 75);
-      doc.text("✔ Good Solar Resource", 20, 85);
-      doc.text("✔ Wind Resource Available", 20, 95);
-      doc.text("✔ Site Recommended for Development", 20, 105);
-    } else {
-      doc.text("✘ Site Not Recommended", 20, 75);
-      doc.text("Consider another location.", 20, 85);
-    }
+    wind_speed:
+      windSpeed !== undefined && windSpeed !== null
+        ? windSpeed
+        : state.wind_speed,
 
-    doc.text(
-      `Generated On : ${new Date().toLocaleString()}`,
-      20,
-      130
-    );
+    rainfall:
+      rainfall !== undefined && rainfall !== null
+        ? rainfall
+        : state.rainfall,
 
-    doc.save("Resource_Assessment_Report.pdf");
+    solar_radiation:
+      solarRadiation !== undefined && solarRadiation !== null
+        ? solarRadiation
+        : state.solar_radiation,
+
+    prediction:
+      prediction || state.prediction,
+
+    score:
+      score !== undefined && score !== null
+        ? score
+        : state.score,
+
+    rating:
+      rating || state.rating,
+
+    recommendations:
+      recommendations || state.recommendations,
+
+    energy_forecast:
+      energyForecast !== undefined &&
+      energyForecast !== null
+        ? energyForecast
+        : energy_forecast ||
+          state.energy_forecast ||
+          state.estimated_energy ||
+          "N/A",
   };
+
+  // ============================================================
+  // RECOMMENDATIONS
+  // ============================================================
+
+  let displayRecommendations = [];
+
+  if (Array.isArray(recommendations)) {
+    displayRecommendations = recommendations;
+  } else if (
+    typeof recommendations === "string" &&
+    recommendations.trim() !== ""
+  ) {
+    displayRecommendations = [recommendations];
+  } else if (
+    reportSite.prediction &&
+    reportSite.prediction.toLowerCase() === "suitable"
+  ) {
+    displayRecommendations = [
+      "Site is suitable for renewable energy development.",
+      "Solar resource should be considered for renewable energy generation.",
+      "Wind resource should be evaluated for possible wind turbine deployment.",
+      "Detailed technical and financial assessment is recommended before investment.",
+    ];
+  } else {
+    displayRecommendations = [
+      "Site requires further evaluation.",
+      "Consider alternative locations with better renewable resource conditions.",
+    ];
+  }
+
+  // ============================================================
+  // SOLAR POTENTIAL
+  // ============================================================
+
+  const solarValue = Number(reportSite.solar_radiation) || 0;
+
+  let solarPotential = "Moderate";
+
+  if (solarValue >= 700) {
+    solarPotential = "Excellent";
+  } else if (solarValue >= 500) {
+    solarPotential = "Good";
+  } else if (solarValue > 0) {
+    solarPotential = "Low";
+  }
+
+  // ============================================================
+  // WIND POTENTIAL
+  // ============================================================
+
+  const windValue = Number(reportSite.wind_speed) || 0;
+
+  let windPotential = "Low";
+
+  if (windValue >= 8) {
+    windPotential = "Good";
+  } else if (windValue >= 5) {
+    windPotential = "Moderate";
+  }
+
+  // ============================================================
+  // FEASIBILITY
+  // ============================================================
+
+  const numericScore = Number(reportSite.score) || 0;
+
+  let feasibility = "Low";
+
+  if (numericScore >= 70) {
+    feasibility = "High";
+  } else if (numericScore >= 50) {
+    feasibility = "Moderate";
+  }
+
+  // ============================================================
+  // INVESTMENT
+  // ============================================================
+
+  let investmentPotential = "Low";
+
+  if (numericScore >= 80) {
+    investmentPotential = "High";
+  } else if (numericScore >= 60) {
+    investmentPotential = "Moderate";
+  }
+
+  // ============================================================
+  // FINAL RECOMMENDATION
+  // ============================================================
+
+  let finalRecommendation = "";
+
+  if (
+    reportSite.prediction === "Suitable" &&
+    numericScore >= 70
+  ) {
+    finalRecommendation =
+      "The site is recommended for renewable energy development, subject to detailed technical, financial, environmental and regulatory assessment.";
+  } else if (
+    reportSite.prediction === "Suitable"
+  ) {
+    finalRecommendation =
+      "The site shows potential for renewable energy development, but additional feasibility assessment is recommended.";
+  } else {
+    finalRecommendation =
+      "The site is not currently recommended for immediate development and requires further evaluation.";
+  }
+
+  // ============================================================
+  // PDF DOWNLOAD
+  // ============================================================
+
+  const handlePDFDownload = () => {
+    try {
+      generatePDFReport(reportSite);
+    } catch (error) {
+      console.error("PDF generation error:", error);
+      alert("Unable to generate PDF report.");
+    }
+  };
+
+  // ============================================================
+  // EXCEL DOWNLOAD
+  // ============================================================
+
+  const handleExcelDownload = () => {
+    try {
+      generateExcelReport(reportSite);
+    } catch (error) {
+      console.error("Excel generation error:", error);
+      alert("Unable to generate Excel report.");
+    }
+  };
+
+  // ============================================================
+  // UI
+  // ============================================================
 
   return (
     <div
       style={{
-        maxWidth: "900px",
-        margin: "auto",
+        minHeight: "100vh",
+        background: "#f3f7f8",
         padding: "30px",
+        fontFamily: "Arial, sans-serif",
       }}
     >
-      <h1>🌍 Renewable Energy Resource Assessment Report</h1>
-
-      <hr />
-
-      <h2>📍 Site Information</h2>
-
-      <p><b>Site Name:</b> {siteName}</p>
-      <p><b>Latitude:</b> {latitude}</p>
-      <p><b>Longitude:</b> {longitude}</p>
-      <p><b>Location:</b> {location}</p>
-      <p><b>Taluk:</b> {taluk}</p>
-      <p><b>District:</b> {district}</p>
-      <p><b>State:</b> {stateName}</p>
-      <p><b>Country:</b> {country}</p>
-
-      <hr />
-
-      <h2>🌤 Environmental Details</h2>
-
-      <p><b>Temperature:</b> {temperature} °C</p>
-      <p><b>Wind Speed:</b> {windSpeed} km/h</p>
-      <p><b>Rainfall:</b> {rainfall} mm</p>
-      <p><b>Solar Radiation:</b> {solarRadiation} W/m²</p>
-      <p><b>Elevation:</b> {elevation} m</p>
-
-      <hr />
-
-      <h2>🌱 Land Information</h2>
-
-      <p><b>Land Area:</b> {landArea} Acres</p>
-      <p><b>Infrastructure:</b> {infrastructure}</p>
-      <p><b>Ownership:</b> {ownership}</p>
-
-      <hr />
-
-      <h2>🤖 AI Assessment</h2>
-
-      <h3>{prediction}</h3>
-
-      <hr />
-
-      <h2>✅ Recommendation</h2>
-
-      {prediction === "Suitable" ? (
-        <ul>
-          <li>Suitable for Renewable Energy Deployment</li>
-          <li>Good Solar Resource</li>
-          <li>Wind Resource Available</li>
-          <li>Recommended for Development</li>
-        </ul>
-      ) : (
-        <ul>
-          <li>Site Not Recommended</li>
-          <li>Choose another location for better efficiency.</li>
-        </ul>
-      )}
-
-      <button
-        onClick={downloadPDF}
+      <div
         style={{
-          background: "#2563eb",
-          color: "white",
-          border: "none",
-          padding: "12px 20px",
-          borderRadius: "8px",
-          cursor: "pointer",
-          marginTop: "20px",
+          maxWidth: "1100px",
+          margin: "0 auto",
         }}
       >
-        📄 Download PDF Report
-      </button>
+
+        {/* =====================================================
+            HEADER
+        ===================================================== */}
+
+        <div
+          style={{
+            background: "#0f766e",
+            color: "white",
+            padding: "30px",
+            borderRadius: "14px",
+            marginBottom: "25px",
+          }}
+        >
+          <h1
+            style={{
+              margin: 0,
+              fontSize: "28px",
+            }}
+          >
+            🌍 Renewable Energy Site Assessment Report
+          </h1>
+
+          <p
+            style={{
+              marginTop: "10px",
+              marginBottom: 0,
+              opacity: 0.9,
+            }}
+          >
+            Solar & Wind Deployment Intelligence Platform
+          </p>
+
+          <p
+            style={{
+              marginTop: "8px",
+              marginBottom: 0,
+            }}
+          >
+            <strong>Site:</strong>{" "}
+            {reportSite.site_name || "N/A"}
+          </p>
+        </div>
+
+        {/* =====================================================
+            EXPORT BUTTONS
+        ===================================================== */}
+
+        <div
+          style={{
+            background: "white",
+            padding: "20px",
+            borderRadius: "12px",
+            marginBottom: "25px",
+            display: "flex",
+            gap: "12px",
+            flexWrap: "wrap",
+          }}
+        >
+          <button
+            onClick={handlePDFDownload}
+            style={{
+              background: "#dc2626",
+              color: "white",
+              border: "none",
+              padding: "13px 20px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontWeight: "bold",
+            }}
+          >
+            📄 Download PDF Report
+          </button>
+
+          <button
+            onClick={handleExcelDownload}
+            style={{
+              background: "#16a34a",
+              color: "white",
+              border: "none",
+              padding: "13px 20px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontWeight: "bold",
+            }}
+          >
+            📊 Download Excel Report
+          </button>
+
+          <button
+            onClick={() => navigate("/sites")}
+            style={{
+              background: "#0f766e",
+              color: "white",
+              border: "none",
+              padding: "13px 20px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontWeight: "bold",
+            }}
+          >
+            ← Back to Sites
+          </button>
+        </div>
+
+        {/* =====================================================
+            1. PROJECT INFORMATION
+        ===================================================== */}
+
+        <ReportSection title="1. Project Information">
+          <InfoRow
+            label="Project ID"
+            value={reportSite.project_id}
+          />
+
+          <InfoRow
+            label="Site Name"
+            value={reportSite.site_name}
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            2. SITE INFORMATION
+        ===================================================== */}
+
+        <ReportSection title="2. Site Information">
+          <InfoRow
+            label="Site Name"
+            value={reportSite.site_name}
+          />
+
+          <InfoRow
+            label="Land Area"
+            value={`${reportSite.land_area || "N/A"} acres`}
+          />
+
+          <InfoRow
+            label="Elevation"
+            value={`${reportSite.elevation || "N/A"} m`}
+          />
+
+          <InfoRow
+            label="Infrastructure"
+            value={reportSite.infrastructure}
+          />
+
+          <InfoRow
+            label="Land Ownership"
+            value={reportSite.land_ownership}
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            3. GEOGRAPHIC INFORMATION
+        ===================================================== */}
+
+        <ReportSection title="3. Geographic Information">
+          <InfoRow
+            label="Location"
+            value={reportSite.location}
+          />
+
+          <InfoRow
+            label="Taluk"
+            value={reportSite.taluk}
+          />
+
+          <InfoRow
+            label="District"
+            value={reportSite.district}
+          />
+
+          <InfoRow
+            label="State"
+            value={reportSite.state}
+          />
+
+          <InfoRow
+            label="Country"
+            value={reportSite.country}
+          />
+
+          <InfoRow
+            label="Latitude"
+            value={reportSite.latitude}
+          />
+
+          <InfoRow
+            label="Longitude"
+            value={reportSite.longitude}
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            4. ENVIRONMENTAL CONDITIONS
+        ===================================================== */}
+
+        <ReportSection title="4. Environmental Conditions">
+          <InfoRow
+            label="Temperature"
+            value={`${reportSite.temperature || "N/A"} °C`}
+          />
+
+          <InfoRow
+            label="Wind Speed"
+            value={`${reportSite.wind_speed || "N/A"} m/s`}
+          />
+
+          <InfoRow
+            label="Rainfall"
+            value={`${reportSite.rainfall || "N/A"} mm`}
+          />
+
+          <InfoRow
+            label="Solar Radiation"
+            value={`${reportSite.solar_radiation || "N/A"}`}
+          />
+
+          <InfoRow
+            label="Elevation"
+            value={`${reportSite.elevation || "N/A"} m`}
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            5. SOLAR POTENTIAL
+        ===================================================== */}
+
+        <ReportSection title="5. Solar Potential">
+          <InfoRow
+            label="Solar Radiation"
+            value={reportSite.solar_radiation}
+          />
+
+          <InfoRow
+            label="Solar Potential"
+            value={solarPotential}
+          />
+
+          <InfoRow
+            label="Solar Assessment"
+            value="Solar resource evaluated using the available solar radiation data."
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            6. WIND POTENTIAL
+        ===================================================== */}
+
+        <ReportSection title="6. Wind Potential">
+          <InfoRow
+            label="Wind Speed"
+            value={`${reportSite.wind_speed || "N/A"} m/s`}
+          />
+
+          <InfoRow
+            label="Wind Potential"
+            value={windPotential}
+          />
+
+          <InfoRow
+            label="Wind Assessment"
+            value="Wind resource evaluated using the available wind-speed data."
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            7. AI SUITABILITY
+        ===================================================== */}
+
+        <ReportSection title="7. AI Suitability Prediction">
+          <InfoRow
+            label="Prediction"
+            value={reportSite.prediction}
+          />
+
+          <InfoRow
+            label="Suitability Score"
+            value={`${reportSite.score ?? "N/A"}%`}
+          />
+
+          <InfoRow
+            label="Rating"
+            value={reportSite.rating}
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            8. ENERGY FORECAST
+        ===================================================== */}
+
+        <ReportSection title="8. Energy Forecast">
+          <InfoRow
+            label="Estimated Energy"
+            value={reportSite.energy_forecast}
+          />
+
+          <InfoRow
+            label="Forecast Basis"
+            value="Estimated using available renewable resource and site characteristics."
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            9. FEASIBILITY
+        ===================================================== */}
+
+        <ReportSection title="9. Feasibility Analysis">
+          <InfoRow
+            label="Land Feasibility"
+            value={
+              Number(reportSite.land_area) >= 10
+                ? "Suitable"
+                : "Limited"
+            }
+          />
+
+          <InfoRow
+            label="Infrastructure"
+            value={reportSite.infrastructure}
+          />
+
+          <InfoRow
+            label="Environmental Conditions"
+            value={
+              Number(reportSite.rainfall) <= 300
+                ? "Favorable"
+                : "Requires further assessment"
+            }
+          />
+
+          <InfoRow
+            label="Overall Feasibility"
+            value={feasibility}
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            10. INVESTMENT
+        ===================================================== */}
+
+        <ReportSection title="10. Investment Recommendation">
+          <InfoRow
+            label="Investment Potential"
+            value={investmentPotential}
+          />
+
+          <InfoRow
+            label="Assessment"
+            value={
+              investmentPotential === "High"
+                ? "High investment potential. The site is strongly recommended for further development."
+                : investmentPotential === "Moderate"
+                ? "Moderate investment potential. Detailed technical and financial assessment is recommended."
+                : "Low investment potential. Further evaluation is required before investment."
+            }
+          />
+        </ReportSection>
+
+        {/* =====================================================
+            11. FINAL RECOMMENDATION
+        ===================================================== */}
+
+        <ReportSection title="11. Final Recommendation">
+          <div
+            style={{
+              background:
+                reportSite.prediction === "Suitable"
+                  ? "#ecfdf5"
+                  : "#fef2f2",
+              border:
+                reportSite.prediction === "Suitable"
+                  ? "1px solid #86efac"
+                  : "1px solid #fca5a5",
+              padding: "20px",
+              borderRadius: "10px",
+              lineHeight: "1.6",
+            }}
+          >
+            <strong>
+              {reportSite.prediction === "Suitable"
+                ? "✅ Recommended"
+                : "⚠️ Further Evaluation Required"}
+            </strong>
+
+            <p style={{ marginBottom: 0 }}>
+              {finalRecommendation}
+            </p>
+          </div>
+        </ReportSection>
+
+        {/* =====================================================
+            RECOMMENDATIONS
+        ===================================================== */}
+
+        <ReportSection title="Additional Recommendations">
+          <ul
+            style={{
+              lineHeight: "1.8",
+              paddingLeft: "25px",
+            }}
+          >
+            {displayRecommendations.map(
+              (recommendation, index) => (
+                <li key={index}>
+                  {recommendation}
+                </li>
+              )
+            )}
+          </ul>
+        </ReportSection>
+
+        {/* =====================================================
+            GENERATED DATE
+        ===================================================== */}
+
+        <div
+          style={{
+            background: "white",
+            padding: "20px",
+            borderRadius: "10px",
+            marginBottom: "30px",
+            color: "#64748b",
+          }}
+        >
+          <strong>Generated On:</strong>{" "}
+          {new Date().toLocaleString()}
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// REPORT SECTION COMPONENT
+// ============================================================
+
+function ReportSection({ title, children }) {
+  return (
+    <section
+      style={{
+        background: "white",
+        padding: "25px",
+        borderRadius: "12px",
+        marginBottom: "20px",
+        boxShadow: "0 2px 8px rgba(0,0,0,0.05)",
+      }}
+    >
+      <h2
+        style={{
+          color: "#0f766e",
+          marginTop: 0,
+          marginBottom: "20px",
+          fontSize: "21px",
+        }}
+      >
+        {title}
+      </h2>
+
+      {children}
+    </section>
+  );
+}
+
+// ============================================================
+// INFORMATION ROW
+// ============================================================
+
+function InfoRow({ label, value }) {
+  const displayValue =
+    value === null ||
+    value === undefined ||
+    value === ""
+      ? "N/A"
+      : value;
+
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "220px 1fr",
+        gap: "20px",
+        padding: "11px 0",
+        borderBottom: "1px solid #e5e7eb",
+      }}
+    >
+      <strong
+        style={{
+          color: "#334155",
+        }}
+      >
+        {label}
+      </strong>
+
+      <span
+        style={{
+          color: "#475569",
+        }}
+      >
+        {displayValue}
+      </span>
     </div>
   );
 }
